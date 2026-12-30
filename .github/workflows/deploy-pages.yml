@@ -1,0 +1,56 @@
+name: Deploy static site to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Unpack static bundle
+        run: |
+          set -euo pipefail
+          mkdir -p _extracted _site
+          unzip -o "AERO-GT01-Static-Deploy.zip" -d _extracted
+          echo "Bundle contents:"
+          find _extracted -maxdepth 3 -print | head -n 200
+          if [ -f "_extracted/out/index.html" ]; then
+            SRC="_extracted/out"
+          elif [ -f "_extracted/index.html" ]; then
+            SRC="_extracted"
+          else
+            INDEX=$(find _extracted -name index.html -printf '%d %p\n' | sort -n | head -n 1 | cut -d' ' -f2-)
+            if [ -z "$INDEX" ]; then echo "No index.html found in bundle"; exit 1; fi
+            SRC=$(dirname "$INDEX")
+          fi
+          echo "Publishing from: $SRC"
+          cp -a "$SRC"/. _site/
+          touch _site/.nojekyll
+          ls -la _site
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "_site"
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
