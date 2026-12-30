@@ -29,7 +29,7 @@ jobs:
           mkdir -p _extracted _site
           unzip -o "AERO-GT01-Static-Deploy.zip" -d _extracted
           echo "Bundle contents:"
-          find _extracted -maxdepth 3 -print | head -n 200
+          find _extracted -maxdepth 2 -print | head -n 200
           if [ -f "_extracted/out/index.html" ]; then
             SRC="_extracted/out"
           elif [ -f "_extracted/index.html" ]; then
@@ -42,6 +42,31 @@ jobs:
           echo "Publishing from: $SRC"
           cp -a "$SRC"/. _site/
           touch _site/.nojekyll
+          python3 - <<'PY'
+          import os, re
+          base = '/aero-gt01'
+          exts = {'html','css','js','txt','json','xml','webmanifest'}
+          dirs = 'posters|images|videos|media|assets|fonts|icons|img|audio'
+          for root, _, files in os.walk('_site'):
+              for fn in files:
+                  if fn.rsplit('.',1)[-1].lower() not in exts:
+                      continue
+                  p = os.path.join(root, fn)
+                  s = open(p, encoding='utf-8', errors='ignore').read()
+                  o = s
+                  s = re.sub(r'(href|src|poster|content|action)=(["\'])/(?!aero-gt01/)(?!/)', r'\1=\2' + base + '/', s)
+                  s = re.sub(r'url\((["\']?)/(?!aero-gt01/)', r'url(\1' + base + '/', s)
+                  s = re.sub(r'([,"\'\s])/(' + dirs + r')/', r'\1' + base + r'/\2/', s)
+                  s = re.sub(r'(["\'`])/([A-Za-z0-9._-]+\.(?:png|jpg|jpeg|webp|avif|svg|ico|mp4|webm|woff2|woff|ttf|otf|json|txt|xml|pdf))', r'\1' + base + r'/\2', s)
+                  s = s.replace('/_next/', base + '/_next/')
+                  while base + base + '/' in s:
+                      s = s.replace(base + base + '/', base + '/')
+                  if s != o:
+                      open(p, 'w', encoding='utf-8').write(s)
+                      print('rewrote', p)
+          PY
+          echo "Asset references in index.html:"
+          grep -oE '(href|src)="[^"]+"' _site/index.html | head -n 40 || true
           ls -la _site
       - name: Setup Pages
         uses: actions/configure-pages@v5
